@@ -437,6 +437,8 @@ struct MockMemFabricState {
     uint16_t rpc_port = 12345;
     std::string create_url;
     std::string create_nic;
+    smem_bm_data_op_type create_data_op_type =
+        static_cast<smem_bm_data_op_type>(0);
     bool create_fail = false;
     bool copy_data = false;
 };
@@ -479,6 +481,7 @@ smem_trans_t mockSmemTransCreate(const smem_trans_config_t* config, uint32_t) {
     g_state->create_device = config->deviceId;
     g_state->create_url = config->url;
     g_state->create_nic = config->nic;
+    g_state->create_data_op_type = config->dataOpType;
     if (g_state->create_fail) return nullptr;
     return reinterpret_cast<smem_trans_t>(0x2000);
 }
@@ -1208,6 +1211,7 @@ TEST_F(MemFabricTransportTest, InstallUsesRpcAddressForOpaqueSegmentName) {
 
     EXPECT_EQ(state_->create_url, "192.0.2.10:0");
     EXPECT_EQ(state_->create_nic, "tcp://192.0.2.10:9000");
+    EXPECT_EQ(state_->create_data_op_type, SMEMB_DATA_OP_DEVICE_RDMA);
     EXPECT_EQ(PublishedEndpoint(), "192.0.2.10:12345");
     EXPECT_EQ(name_, "segment_noname_memfabric_test");
 }
@@ -1232,6 +1236,49 @@ TEST_F(MemFabricTransportTest, InstallFormatsIpv6RpcEndpoint) {
     EXPECT_EQ(state_->create_url, "[2001:db8::10]:0");
     EXPECT_EQ(state_->create_nic, "tcp://[2001:db8::10]:9000");
     EXPECT_EQ(PublishedEndpoint(), "[2001:db8::10]:12345");
+}
+
+TEST_F(MemFabricTransportTest, HostTcpProtocolUsesExplicitNic) {
+    ASSERT_TRUE(SetRpcAddress("192.0.2.10:9000").ok());
+
+    ASSERT_TRUE(Install("host_tcp").ok());
+
+    EXPECT_EQ(Protocol(), "host_tcp");
+    EXPECT_EQ(state_->create_data_op_type, SMEMB_DATA_OP_HOST_TCP);
+    EXPECT_EQ(state_->create_url, "192.0.2.10:0");
+    EXPECT_EQ(state_->create_nic, "tcp://192.0.2.10:9000");
+}
+
+TEST_F(MemFabricTransportTest, HostRdmaProtocolUsesExplicitNic) {
+    ASSERT_TRUE(SetRpcAddress("192.0.2.10:9000").ok());
+
+    ASSERT_TRUE(Install("host_rdma").ok());
+
+    EXPECT_EQ(Protocol(), "host_rdma");
+    EXPECT_EQ(state_->create_data_op_type, SMEMB_DATA_OP_HOST_RDMA);
+    EXPECT_EQ(state_->create_nic, "tcp://192.0.2.10:9000");
+}
+
+TEST_F(MemFabricTransportTest, HostProtocolOmitsIpv6Nic) {
+    ASSERT_TRUE(SetRpcAddress("[2001:db8::10]:9000").ok());
+
+    ASSERT_TRUE(Install("host_tcp").ok());
+
+    EXPECT_EQ(state_->create_url, "[2001:db8::10]:0");
+    // MemFabric's host NIC parser accepts only IPv4 tcp://ip:port endpoints.
+    EXPECT_EQ(state_->create_nic, "");
+}
+
+TEST_F(MemFabricTransportTest, DeviceSdmaProtocolSkipsNic) {
+    ASSERT_TRUE(Install("device_sdma").ok());
+
+    EXPECT_EQ(state_->create_data_op_type, SMEMB_DATA_OP_SDMA);
+    EXPECT_EQ(state_->create_nic, "");
+}
+
+TEST_F(MemFabricTransportTest, HostShmProtocolIsRejected) {
+    EXPECT_FALSE(Install("host_shm").ok());
+    EXPECT_EQ(state_->create_calls, 0);
 }
 
 TEST_F(MemFabricTransportTest, InstallRejectsInvalidRpcAddress) {

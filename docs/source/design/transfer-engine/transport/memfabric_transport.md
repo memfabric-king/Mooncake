@@ -9,7 +9,7 @@ MemFabric is a shared memory transport framework developed by Huawei, implementi
 - **Dynamic Loading**: Loads `libmf_smem.so` via dlopen/dlsym; no compile-time dependency on memfabric headers
 - **Batch Transfer**: Supports `smem_trans_batch_copy` for asynchronous batch transfer, reducing per-call overhead
 - **TENT Integration**: Participates in transport selection and failover as a TENT transport type
-- **Multi-Protocol**: Supports `device_rdma`、`device_urma`、`device_sdma`, and other underlying operation types
+- **Multi-Protocol**: Supports `device_rdma`、`device_urma`、`device_sdma`、`host_rdma`、`host_tcp`, and other underlying operation types
 
 ### Architecture
 
@@ -95,7 +95,7 @@ By default, enable either Ascend / Ascend Direct (HIXL) or MemFabric.
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `LD_LIBRARY_PATH` | Yes | — | Directory containing `libmf_smem.so` |
-| `MF_PROTOCOL` | Yes for standalone TE / PD | — | Default transport protocol: `device_sdma` / `device_rdma` / `host_rdma` / `device_urma` / `device_uboe` |
+| `MF_PROTOCOL` | Yes for standalone TE / PD | — | Default transport protocol: `device_sdma` / `device_rdma` / `host_rdma` / `host_tcp` / `device_urma` / `device_uboe` |
 | `MF_STORE_PROTOCOL` | No | `MF_PROTOCOL` | Store transport protocol; also controls Store Host memory allocation. Unset or empty values use `MF_PROTOCOL`. |
 | `MF_TRANSFER_TIMEOUT` | No | `10000` | Quiesce polling timeout in milliseconds |
 | `MC_USE_TENT` | Yes | — | Set to `1` to enable TENT mode |

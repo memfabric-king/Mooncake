@@ -58,6 +58,7 @@ std::optional<smem_bm_data_op_type> parseDataOpType(const std::string& str) {
     if (str == "device_sdma") return SMEMB_DATA_OP_SDMA;
     if (str == "device_rdma") return SMEMB_DATA_OP_DEVICE_RDMA;
     if (str == "host_rdma") return SMEMB_DATA_OP_HOST_RDMA;
+    if (str == "host_tcp") return SMEMB_DATA_OP_HOST_TCP;
     if (str == "device_urma") return SMEMB_DATA_OP_DEVICE_URMA;
     if (str == "device_uboe") return SMEMB_DATA_OP_DEVICE_UBOE;
     return std::nullopt;
@@ -308,21 +309,29 @@ Status MemFabricTransport::install(std::string& local_segment_name,
     // Segment names are logical identifiers. Reuse only the RPC host and
     // let MemFabric allocate its own listening port.
     const auto bind_url = buildIpAddrWithPort(host, 0, ipv6);
-    const auto nic_url = "tcp://" + buildIpAddrWithPort(host, rpc_port, ipv6);
-    const bool device_rdma =
-        config_.data_op_type.value() & SMEMB_DATA_OP_DEVICE_RDMA;
+    const auto op_type = config_.data_op_type.value();
+    const bool device_rdma = (op_type & SMEMB_DATA_OP_DEVICE_RDMA) != 0;
+    // Host transports need an explicit NIC endpoint; without one MemFabric
+    // falls back to loopback and can only reach the local node. Their host NIC
+    // parser accepts only the IPv4 `tcp://ip:port` form.
+    const bool host_transport =
+        (op_type & (SMEMB_DATA_OP_HOST_RDMA | SMEMB_DATA_OP_HOST_TCP)) != 0;
+    const std::string nic_url =
+        (device_rdma || (host_transport && !ipv6))
+            ? "tcp://" + buildIpAddrWithPort(host, rpc_port, ipv6)
+            : std::string();
     smem_trans_config_t cfg;
     // Reserve room for any assigned port instead of silently truncating an
     // endpoint in the vendor's fixed-size fields.
     if (buildIpAddrWithPort(host, std::numeric_limits<uint16_t>::max(), ipv6)
                 .size() >= sizeof(cfg.url) ||
-        (device_rdma && nic_url.size() >= sizeof(cfg.nic))) {
+        nic_url.size() >= sizeof(cfg.nic)) {
         return Status::InvalidArgument(
             "Local RPC address exceeds MemFabric endpoint capacity" LOC_MARK);
     }
 
     config_.bind_url = bind_url;
-    config_.nic_url = device_rdma ? nic_url : "";
+    config_.nic_url = nic_url;
     config_.store_url.clear();
     config_.device_id = -1;
     const auto log_level = conf ? conf->get("log_level", "info") : "info";
